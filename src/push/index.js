@@ -8,6 +8,8 @@ const pushPlus = require("./pushPlus");
 const wpush = require("./wpush");
 const bark = require("./bark");
 const showDoc = require("./showDoc");
+const feishu = require("./feishu");
+const crypto = require("crypto");
 
 const logger = log4js.getLogger("push");
 logger.addContext("user", "push");
@@ -215,6 +217,41 @@ const pushShowDoc = (title, desp) => {
     });
 };
 
+const pushFeishu = (title, desp) => {
+  if (!feishu.webhook) {
+    return;
+  }
+  const data = {
+    msg_type: "text",
+    content: {
+      text: `${title}\n\n${desp}`,
+    },
+  };
+  // 机器人开启签名校验时，附带 timestamp 和 sign
+  if (feishu.secret) {
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const sign = crypto
+      .createHmac("sha256", `${timestamp}\n${feishu.secret}`)
+      .update("")
+      .digest("base64");
+    data.timestamp = timestamp;
+    data.sign = sign;
+  }
+  superagent
+    .post(feishu.webhook)
+    .send(data)
+    .then((res) => {
+      if (res.body?.code === 0 || res.body?.StatusCode === 0) {
+        logger.info("飞书推送成功");
+      } else {
+        logger.error(`飞书推送失败:${JSON.stringify(res.body)}`);
+      }
+    })
+    .catch((err) => {
+      logger.error(`飞书推送失败:${JSON.stringify(err)}`);
+    });
+};
+
 const push = (title, desp) => {
   pushServerChan(title, desp);
   pushTelegramBot(title, desp);
@@ -224,6 +261,7 @@ const push = (title, desp) => {
   pushWPush(title, desp);
   pushBark(title, desp);
   pushShowDoc(title, desp);
+  pushFeishu(title, desp);
 };
 
 module.exports = push;
