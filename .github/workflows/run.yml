@@ -3,8 +3,10 @@ name: Cloud check in action
 on:
   workflow_dispatch:
   schedule:
-    # GitHub cron 用 UTC：16:14 UTC = 北京时间 00:14
-    - cron: '14 16 * * *'
+    # GitHub cron 用 UTC：16:15 UTC = 北京时间 00:15
+    - cron: '15 16 * * *'
+    # 兜底：GitHub 定时可能被大幅延迟甚至丢弃，01:15 再试一次（重复签到只会返回 0M，无副作用）
+    - cron: '15 17 * * *'
 
 # 最小权限：Keep Running 推空提交需要 contents: write，
 # 删除旧运行记录需要 actions: write
