@@ -2,7 +2,7 @@ name: Cloud check in action
 on:
   workflow_dispatch:
   schedule:
-  - cron: '15 16 * * *' # 每天北京时间 00:15
+  - cron: '14 16 * * *' # 每天北京时间 00:14
 # 最小权限：Keep Running 推空提交需要 contents: write，
 # 删除旧运行记录需要 actions: write
 permissions:
