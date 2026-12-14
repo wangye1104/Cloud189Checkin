@@ -1,21 +1,27 @@
 name: Cloud check in action
+
 on:
   workflow_dispatch:
   schedule:
-  - cron: '14 16 * * *' # 每天北京时间 00:14
+    # GitHub cron 用 UTC：16:14 UTC = 北京时间 00:14
+    - cron: '14 16 * * *'
+
 # 最小权限：Keep Running 推空提交需要 contents: write，
 # 删除旧运行记录需要 actions: write
 permissions:
   contents: write
   actions: write
+
 # 防止两次运行撞车抢 token 缓存
 concurrency:
   group: cloud189-checkin
   cancel-in-progress: false
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     environment: user
+    timeout-minutes: 30
     steps:
       - name: 🔀 random delay 0-300 seconds
         run: sleep $((RANDOM % 301))
@@ -36,6 +42,19 @@ jobs:
           key: cloud189-token-${{ hashFiles('.token/*.json') }}
           restore-keys: cloud189-token-
 
+      # 没有账号时程序会"成功"空跑（accounts 为空数组，退出码 0），
+      # 这里提前拦一下，避免悄悄跑一次什么都没签到
+      - name: ✅ Check account secrets
+        env:
+          TY_ACCOUNTS: ${{ secrets.TY_ACCOUNTS }}
+          TY_USERNAME_1: ${{ secrets.TY_USERNAME_1 }}
+        run: |
+          if [ -z "$TY_ACCOUNTS" ] && [ -z "$TY_USERNAME_1" ]; then
+            echo "::error::未配置 TY_ACCOUNTS 或 TY_USERNAME_1/TY_PASSWORD_1，签到不会执行"
+            exit 1
+          fi
+
+      # 仓库只有 yarn.lock，package-lock.json 被 gitignore，所以这里用 npm install 而非 npm ci
       - name: 📡 Init dependencies
         run: npm install --omit=dev
 
@@ -98,10 +117,10 @@ jobs:
         if: always()
         run: |
           NEW_HASH=$(find .token -name '*.json' -exec sha256sum {} \; 2>/dev/null | sha256sum | cut -d' ' -f1)
-          echo "TOKEN_HASH=${NEW_HASH}" >> $GITHUB_ENV
+          echo "TOKEN_HASH=${NEW_HASH}" >> "$GITHUB_ENV"
 
       - name: 📹 Save cached Cookie
-        if: always() && env.TOKEN_HASH != ''
+        if: always() && hashFiles('.token/*.json') != ''
         uses: actions/cache/save@v4
         with:
           path: .token
@@ -109,6 +128,7 @@ jobs:
 
       - name: 🚗 Keep Running
         if: github.event_name == 'schedule'
+        continue-on-error: true
         run: |
           # 仅当仓库超过 50 天没有提交时才推空提交，
           # 防止 GitHub 因长期不活跃停用定时任务
@@ -130,5 +150,5 @@ jobs:
         with:
           token: ${{ github.token }}
           repository: ${{ github.repository }}
-          retain_days: 0
+          retain_days: 30
           keep_minimum_runs: 50
